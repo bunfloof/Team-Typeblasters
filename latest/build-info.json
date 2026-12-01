@@ -1,30 +1,30 @@
 {
-  "version": "latest-2026-11-24-290502b",
-  "source_commit": "290502b8520cbb4cc791c62ac1bcd9c3c8ceb7b0",
-  "commit_message": "New Endless boss at wave 15: THE HYDRA - cut a head, then sear the stump in time or two grow back; ?wave=N test shortcut",
-  "build_run": "https://github.com/bunfloof/Team-Typeblasters/actions/runs/45480740291",
+  "version": "latest-2026-11-30-f1bee3b",
+  "source_commit": "f1bee3b198a601bedb2c6211cd0b568c69543fb8",
+  "commit_message": "Sci-fi HUD, shot effects, prop looks, power screen effects, route fixes",
+  "build_run": "https://github.com/bunfloof/Team-Typeblasters/actions/runs/46567891898",
   "unity_version": "6000.3.22f1",
-  "published_utc": "2026-11-24T20:36:35.677442Z",
+  "published_utc": "2026-12-01T03:30:49.559481Z",
   "files": [
     {
       "path": "Build/WebGL.data",
-      "bytes": 15317098,
-      "sha256": "55e442a2c93a66a2d8d6233b1034d4267c72b50fad3ae447487bc3061a195086"
+      "bytes": 15419494,
+      "sha256": "2fbfd7817ace64662894ca87e64a17581a69e4a49357d74a6d894f08e87404ed"
     },
     {
       "path": "Build/WebGL.framework.js",
-      "bytes": 482183,
-      "sha256": "063afb253ac02bab2f982aecc408eb80df994c2778e9bc0f4b33483c6b66ee90"
+      "bytes": 482880,
+      "sha256": "9a91697cab02aaf95b6f047e121dde92f5a487d48a873073a38396b877cdee27"
     },
     {
       "path": "Build/WebGL.loader.js",
       "bytes": 25779,
-      "sha256": "ac5a91badaa64abe4004db1da722712837887038a44874b77ca55b7c69ca5350"
+      "sha256": "087c8d19449dd09e7d596c75f979837147d537a3e37b3e1b469749e0cb8c97c4"
     },
     {
       "path": "Build/WebGL.wasm",
-      "bytes": 48678648,
-      "sha256": "1c1d64e4af6364ab03880500c329e090c5c873b3d50dead51b58c34d91413f8b"
+      "bytes": 48731730,
+      "sha256": "8a2536b8936f953bd74a689062e605ee9f2c2286829272007a1a9b06736f5d37"
     },
     {
       "path": "TemplateData/MemoryProfiler.png",
@@ -89,7 +89,7 @@
     {
       "path": "index.html",
       "bytes": 7416,
-      "sha256": "5368a145ec0f4f96bbec045353f87ae0db671c781dc145a6bfb563af058a741f"
+      "sha256": "105321096b6dd91837deb8a1e38663718a7c4c6f0f9451d02a2a55cc93cc5d51"
     }
   ]
 }
