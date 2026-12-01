@@ -106,32 +106,13 @@ public class SupplyCrate : MonoBehaviour, ITypingTarget
         body.name = "Medkit";
         body.transform.SetParent(root.transform, false);
         body.transform.localPosition = new Vector3(0f, Size * 0.5f, 0f);
-        body.transform.localScale = new Vector3(Size, Size * 0.8f, Size);
-        body.GetComponent<Renderer>().sharedMaterial = Palette.Unlit(new Color(0.93f, 0.95f, 0.97f));
+        body.transform.localScale = Vector3.one * Size;
         Destroy(body.GetComponent<Collider>()); // nothing collides with it (bullets fly to HitPoint)
-
-        // A green cross on the top and on every side: "health" from any angle.
-        Material cross = Palette.Unlit(Palette.WordCrate);
-        Vector3[] faces = { Vector3.up, Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
-        foreach (Vector3 face in faces)
-        {
-            for (int bar = 0; bar < 2; bar++)
-            {
-                GameObject plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                plate.name = "Cross";
-                Destroy(plate.GetComponent<Collider>());
-                plate.transform.SetParent(body.transform, false);
-                plate.transform.localPosition = face * 0.505f;
-                plate.transform.localRotation = Quaternion.FromToRotation(Vector3.forward, face)
-                    * Quaternion.Euler(0f, 0f, bar == 0 ? 0f : 90f);
-                plate.transform.localScale = new Vector3(0.62f, 0.2f, 0.01f);
-                plate.GetComponent<Renderer>().sharedMaterial = cross;
-            }
-        }
 
         SupplyCrate crate = root.AddComponent<SupplyCrate>();
         crate.kind = SupplyKind.Health;
         crate.cube = body;
+        crate.lights = PropLook.DressCrate(body, true); // the same sci-fi cell as the level's crates
         crate.IsDrop = true;
         crate.StartCoroutine(crate.Fall(body.transform));
         return crate;
