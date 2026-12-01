@@ -1,10 +1,11 @@
 // SettingsPanel.cs
 // ---------------------------------------------------------------------------
 // The SETTINGS button (a gear, top-right, just under Wave / Score) and the
-// panel it opens. In the level scenes the gear is the "Settings Button" prefab
-// on the Start and pause panels (see SettingsButton, which calls Open); the
-// Menu scene's gear and the panel itself are built here in code (AddButton,
-// Build). The gear is drawn from plain rectangles (no image files).
+// panel it opens. The gear is the "Settings Button" prefab, on the Start and
+// pause panels of the level scenes and on the menu's main page (see
+// SettingsButton, which calls Open). The panel itself is built here in code
+// (Build), and AddButton still makes the HUD's PAUSE button. The gear is drawn
+// from plain rectangles (no image files).
 //
 //   SETTINGS
 //   ADAPTIVE DIFFICULTY                  [ ON ]

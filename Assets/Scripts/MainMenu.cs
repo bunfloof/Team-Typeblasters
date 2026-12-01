@@ -1,7 +1,10 @@
 // MainMenu.cs
 // ---------------------------------------------------------------------------
-// The menu scene ("Menu.unity"). Builds its whole UI in code (like HUD does), so
-// the scene only needs: a camera, an EventSystem and ONE object with this script.
+// The menu scene ("Menu.unity"). The scene holds a camera, an EventSystem, the
+// object with this script and the "Menu Canvas" with its MAIN PAGE and the
+// SETTINGS gear (the "Settings Button" prefab, whose On Click is set in the
+// Inspector). Drag the canvas, the page and the gear into this script's fields.
+// The rest of the UI is still built here in code when the scene starts.
 //
 //   MAIN PAGE:   the title on keycaps with a red tape under it, a yellow START
 //                block, FULL SCREEN and ALMANAC as terminal buttons, a crowd of
@@ -44,6 +47,15 @@ public class MainMenu : MonoBehaviour
 {
     [SerializeField] private string gameTitle = "The Typeblaster of the Dead";
     [SerializeField] private Color backgroundColor = new Color(0.04f, 0.025f, 0.06f);
+
+    // Objects saved in Menu.unity.
+    [Header("Saved in the scene")]
+    [Tooltip("The menu's canvas: Screen Space - Overlay, with a Canvas Scaler set to Scale With Screen Size, 1920 x 1080, match height.")]
+    [SerializeField] private Canvas menuCanvas;
+    [Tooltip("The MAIN PAGE under the canvas, stretched to fill it.")]
+    [SerializeField] private RectTransform mainPageRoot;
+    [Tooltip("The SETTINGS gear on the Main Page (Settings Button prefab, top-right).")]
+    [SerializeField] private Button settingsButton;
 
     // ---- Look ----
     private static readonly Color Ink = new Color(0.03f, 0.04f, 0.08f);
@@ -187,11 +199,19 @@ public class MainMenu : MonoBehaviour
             Debug.LogError("MainMenu: the scene has no EventSystem, so buttons cannot be clicked. Add one with GameObject > UI > Event System.");
         }
 
-        Transform canvas = BuildCanvas();
+        if (menuCanvas == null || mainPageRoot == null || menuCanvas.GetComponent<CanvasScaler>() == null)
+        {
+            Debug.LogError("MainMenu: drag the Menu Canvas (with its Canvas Scaler) and its Main Page into this script's fields in Menu.unity.");
+            enabled = false;
+            return;
+        }
+
+        Transform canvas = menuCanvas.transform;
         canvasRect = (RectTransform)canvas;
-        canvasScaler = canvas.GetComponent<CanvasScaler>();
-        MenuBackground.Create((RectTransform)canvas);
-        mainPage = BuildMainPage(canvas);
+        canvasScaler = menuCanvas.GetComponent<CanvasScaler>();
+        // The background is made in code, so move it behind the Main Page saved in the scene.
+        MenuBackground.Create(canvasRect).transform.SetAsFirstSibling();
+        mainPage = BuildMainPage();
         levelPage = BuildLevelPage(canvas);
         boardPage = BuildBoardPage(canvas);
         Canvas.ForceUpdateCanvases();
@@ -565,9 +585,11 @@ public class MainMenu : MonoBehaviour
         almanac.Open(null);
     }
 
-    private GameObject BuildMainPage(Transform canvas)
+    // The page itself is saved in the scene with the SETTINGS gear on it. The
+    // crowd, the title and the other buttons are added to it here.
+    private GameObject BuildMainPage()
     {
-        GameObject page = CreatePage("Main Page", canvas);
+        GameObject page = mainPageRoot.gameObject;
         BuildCrowd(page.transform);
 
         // "THE TYPEBLASTER" on keycaps over "OF THE DEAD" on a red tape (the title is split at " of the ")
@@ -588,7 +610,14 @@ public class MainMenu : MonoBehaviour
         almanacButton = (RectTransform)CreateTerminalButton(page.transform, "Almanac Button", "ALMANAC", OpenAlmanac).transform;
         leaderboardButton = (RectTransform)CreateTerminalButton(page.transform, "Leaderboard Button", "LEADERBOARD", ShowBoard).transform;
         BuildFullscreenControl(page.transform);
-        SettingsPanel.AddButton((RectTransform)page.transform, new Vector2(-64f, -48f));
+
+        // The SETTINGS gear: drawn over the title (a wide title can reach it on
+        // 16:10 and 4:3 screens) and given the button click sound.
+        if (settingsButton != null)
+        {
+            settingsButton.transform.SetAsLastSibling();
+            Sfx.HookButton(settingsButton);
+        }
 
         footer = Ui.Label(page.transform, "Footer", "TEAM TYPEBLASTERS", 22f, FontStyles.Bold);
         MenuArt.Style(footer, 0f, Ink);
@@ -1373,18 +1402,6 @@ public class MainMenu : MonoBehaviour
     }
 
     // ---- Small UI builders (the look of the menu) ----
-
-    private static Transform BuildCanvas()
-    {
-        GameObject canvasObject = new GameObject("Menu Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-        canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-
-        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f); // same as the game's HUD canvas
-        scaler.matchWidthOrHeight = 1f;
-        return canvasObject.transform;
-    }
 
     private static GameObject CreatePage(string pageName, Transform parent)
     {
