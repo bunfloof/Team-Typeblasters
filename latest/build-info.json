@@ -1,15 +1,15 @@
 {
-  "version": "latest-2026-12-01-7c3b4a9",
-  "source_commit": "7c3b4a9449d26f3271c06d4f8012c7aa0bc04a9d",
-  "commit_message": "menu canvas, main page and SETTINGS gear to scene objects",
-  "build_run": "https://github.com/bunfloof/Team-Typeblasters/actions/runs/46642483133",
+  "version": "latest-2026-12-01-f1c4cef",
+  "source_commit": "f1c4cef894472957de68731f87b1c5f91744101f",
+  "commit_message": "Dropped medkits use the new sci-fi supply-cell look",
+  "build_run": "https://github.com/bunfloof/Team-Typeblasters/actions/runs/46715350519",
   "unity_version": "6000.3.22f1",
-  "published_utc": "2026-12-01T12:15:58.932771Z",
+  "published_utc": "2026-12-01T18:39:01.023140Z",
   "files": [
     {
       "path": "Build/WebGL.data",
-      "bytes": 15424924,
-      "sha256": "807a4fedc5c861ef8de28e92c783ef97524d2363d63cd38528c216e9415ce720"
+      "bytes": 15424580,
+      "sha256": "4577ad6dbeddb9c700e3bd3221684a931bae79fde40a22939d48896d17117d2b"
     },
     {
       "path": "Build/WebGL.framework.js",
@@ -19,12 +19,12 @@
     {
       "path": "Build/WebGL.loader.js",
       "bytes": 25779,
-      "sha256": "c80a9758f8931e36b939df745cd1c815bcf28e417898f64029e6add647b17e6f"
+      "sha256": "114498bd9f640279c4124a7b845e8690e7be8141d9f3c0ebd428fbd3c64c190d"
     },
     {
       "path": "Build/WebGL.wasm",
-      "bytes": 48741016,
-      "sha256": "2abc34c65cfc2b20acd15c7426708e3c3aa1f96bdb16939bce01d6b85581dc44"
+      "bytes": 48743911,
+      "sha256": "88e91c47f71f5efa4539c56cae0715794b594ab928c9839fcd2b3a69d128bb53"
     },
     {
       "path": "TemplateData/MemoryProfiler.png",
@@ -89,7 +89,7 @@
     {
       "path": "index.html",
       "bytes": 7416,
-      "sha256": "c2fc245416db22b64a605b82ad4452748af47b7636841d148cf6000da32ea868"
+      "sha256": "0fddf353255dba60f2a7ac5eb35ad3fb57d7d65870e8ad6c61f1d8c246a2ba9b"
     }
   ]
 }
