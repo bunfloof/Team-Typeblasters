@@ -166,7 +166,7 @@ public class WaveSpawner : MonoBehaviour
     // The barrels of the area being fought (Explosion sets them off).
     public List<Barrel> ActiveBarrels { get; } = new List<Barrel>();
 
-    // The supply crates of the area being fought (only energy crates now: health is a word under the health bar, see HealthWord).
+    // The supply crates of the area being fought: the scene's energy crates, and a medkit dropped this wave (DropMedkit).
     public List<SupplyCrate> ActiveCrates
     {
         get { return activeCrates; }
@@ -306,10 +306,6 @@ public class WaveSpawner : MonoBehaviour
         {
             typingTargets.Add(ShieldWord.Current); // Tab's shield word (drawn by the HUD, not in the world)
         }
-        if (HealthWord.Current != null && HealthWord.Current.IsAlive)
-        {
-            typingTargets.Add(HealthWord.Current); // "type medkit for health", under the health bar
-        }
         return typingTargets;
     }
 
@@ -357,9 +353,8 @@ public class WaveSpawner : MonoBehaviour
         }
         BuildSpawnCover();
 
-        // No health kits standing in the map any more: health is offered as a
-        // word under the health bar (HealthWord, see UpdateHealthOffer).
-        HealthWord.Reset();
+        // The scene's health kits stay hidden: health is a MEDKIT dropped into
+        // the fight, in view, when the player is hurt (see UpdateHealthOffer).
         foreach (Encounter encounter in level.Encounters)
         {
             foreach (SupplyCrate crate in encounter.Crates)
@@ -377,12 +372,21 @@ public class WaveSpawner : MonoBehaviour
         UpdateHealthOffer();
     }
 
-    // One health word per wave from wave 2 on, once the player has lost at
-    // least what it gives back ("type medkit for health" under the bar).
+    // One MEDKIT per wave from wave 2 on, once the player has lost at least
+    // what it gives back: it drops out of the sky into the fight, in view,
+    // and gets its word when it lands.
+    private SupplyCrate medkit; // this wave's dropped medkit, or null
+
     private void UpdateHealthOffer()
     {
+        if (medkit != null && medkit.Landed && !medkit.IsOpened && !activeCrates.Contains(medkit) && fightOn)
+        {
+            ActivateProp(medkit);
+            Tutorial.Once("medkit", "MEDKIT: type its word for +" + SupplyCrate.HealAmount + " health.", 6f);
+        }
+
         GameManager game = GameManager.Instance;
-        if (!fightOn || healthOfferedThisWave || HealthWord.Current != null || game == null
+        if (!fightOn || healthOfferedThisWave || game == null
             || game.State != GameState.Playing || CurrentWave < 2 || GuidedIntro.Running)
         {
             return;
@@ -391,8 +395,82 @@ public class WaveSpawner : MonoBehaviour
         {
             return;
         }
+        Vector3 spot;
+        if (!FindMedkitSpot(out spot))
+        {
+            return; // try again next frame (the camera may still be turning)
+        }
         healthOfferedThisWave = true;
-        HealthWord.Open(WordBank.PickCrateWord(SupplyKind.Health, UsedFirstLetters()), hud);
+        medkit = SupplyCrate.DropMedkit(spot, player.position);
+    }
+
+    // A spot on open ground a few metres in front of the player, inside the
+    // view and not behind anything, so the medkit is seen landing.
+    private bool FindMedkitSpot(out Vector3 spot)
+    {
+        spot = Vector3.zero;
+        Camera view = Camera.main;
+        if (view == null || player == null)
+        {
+            return false;
+        }
+        Vector3 forward = view.transform.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.01f)
+        {
+            return false;
+        }
+        forward.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+
+        List<Vector3> found = new List<Vector3>();
+        for (float ahead = 5f; ahead <= 10f; ahead += 1.25f)
+        {
+            for (float side = -4f; side <= 4.01f; side += 1f)
+            {
+                Vector3 probe = player.position + forward * ahead + right * side;
+                RaycastHit hit;
+                if (!Physics.Raycast(new Vector3(probe.x, 30f, probe.z), Vector3.down, out hit, 60f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    || hit.point.y > 0.6f || IsScenery(hit.collider))
+                {
+                    continue; // a roof, a wall top or a prop: not open ground
+                }
+                Vector3 ground = hit.point;
+                Collider[] overlaps = Physics.OverlapBox(ground + Vector3.up * 0.7f, new Vector3(0.6f, 0.6f, 0.6f),
+                    Quaternion.identity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                bool blocked = false;
+                foreach (Collider overlap in overlaps)
+                {
+                    if (IsScenery(overlap) || overlap.GetComponentInParent<Barrel>() != null
+                        || overlap.GetComponentInParent<SupplyCrate>() != null)
+                    {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (blocked)
+                {
+                    continue;
+                }
+                Vector3 onScreen = view.WorldToViewportPoint(ground + Vector3.up * 0.5f);
+                if (onScreen.z <= 0f || onScreen.x < 0.18f || onScreen.x > 0.82f || onScreen.y < 0.12f || onScreen.y > 0.7f)
+                {
+                    continue;
+                }
+                if (IsCovered(view.transform.position, ground + Vector3.up * 0.5f))
+                {
+                    continue;
+                }
+                found.Add(ground);
+            }
+        }
+        if (found.Count == 0)
+        {
+            return false;
+        }
+        spot = found[Random.Range(0, found.Count)];
+        return true;
     }
 
     private void LateUpdate()
@@ -1131,7 +1209,7 @@ public class WaveSpawner : MonoBehaviour
         // UpdateHealthOffer() therefore never offers health regeneration.
         fightOn = false;
         healthOfferedThisWave = false;
-        HealthWord.Close();
+        RemoveMedkit();
 
         GameManager game = GameManager.Instance;
 
@@ -1210,7 +1288,6 @@ public class WaveSpawner : MonoBehaviour
                 ShowAfterFirstWave(wpm, true);
             }
 
-            HealthWord.Close();
             DeactivateProps();
 
             // Reward intermission: the game remains frozen until the player chooses.
@@ -1575,8 +1652,7 @@ public class WaveSpawner : MonoBehaviour
 
             // 3. Cleared: the next gate opens.
             fightOn = false;
-            HealthWord.Close(); // an unused health word does not carry over
-            DeactivateProps();
+            DeactivateProps(); // an unused medkit goes too
             if (encounter.ExitGate != null)
             {
                 encounter.ExitGate.Open();
@@ -3209,6 +3285,18 @@ public class WaveSpawner : MonoBehaviour
             }
         }
         activeCrates.Clear();
+        RemoveMedkit();
+    }
+
+    // An unused dropped medkit does not carry over to the next wave.
+    private void RemoveMedkit()
+    {
+        if (medkit != null)
+        {
+            medkit.Deactivate();
+            Destroy(medkit.gameObject);
+        }
+        medkit = null;
     }
 
     // Explains barrels and crates the first time they appear (a few seconds

@@ -167,7 +167,13 @@ public class HUD : MonoBehaviour
 
     private const float PauseColumnWidth = 88f;
     private Button gameplayPauseButton;
-    private CanvasGroup lowHealthWarning;
+    private Image lowHealthBase;   // dark red edges, steady (how low health is)
+    private Image lowHealthPulse;  // bright red edges, beating like a heart
+    private float lowHealthShown;  // 0..1, fades in and out
+    private float biteSpike;       // 1 right after a bite, fading
+    private int lastHealth = -1;
+    private Image healthFill;
+    private Color healthFillColor;
 
     private void Awake()
     {
@@ -185,11 +191,7 @@ public class HUD : MonoBehaviour
 
         waveText.rectTransform.anchoredPosition += Vector2.left * PauseColumnWidth;
         scoreText.rectTransform.anchoredPosition += Vector2.left * PauseColumnWidth;
-        RectTransform warningFrame = Ui.Frame(readoutLayer, new Color(1f, 0.42f, 0.42f), 9f);
-        warningFrame.name = "Low Health Warning";
-        lowHealthWarning = warningFrame.gameObject.AddComponent<CanvasGroup>();
-        lowHealthWarning.blocksRaycasts = false;
-        warningFrame.gameObject.SetActive(false);
+        BuildLowHealthVignette();
 
         gameplayPauseButton = SettingsPanel.AddButton(readoutLayer, new Vector2(-24f, -24f),
             () => GameManager.Instance.PauseGame(), "PAUSE");
@@ -211,6 +213,121 @@ public class HUD : MonoBehaviour
 
         HudReveal.Revealed += RevealFeature;
         Almanac.Discovered += ShowAlmanacNotice;
+    }
+
+    // ---- Low health ----
+    // From three bites from death the screen edges go red and beat like a
+    // heart: darker and faster the lower health is, with a jolt on every bite.
+    // The health bar throbs red with the same beat. Drawn under the enemy
+    // words, so they stay sharp; only the edges are tinted.
+
+    private static Sprite vignetteSprite;
+
+    private static Sprite VignetteSprite
+    {
+        get
+        {
+            if (vignetteSprite == null)
+            {
+                const int W = 160, H = 90;
+                Texture2D texture = new Texture2D(W, H, TextureFormat.RGBA32, false);
+                texture.wrapMode = TextureWrapMode.Clamp;
+                for (int y = 0; y < H; y++)
+                {
+                    for (int x = 0; x < W; x++)
+                    {
+                        float u = Mathf.Abs((x + 0.5f) / W * 2f - 1f);
+                        float v = Mathf.Abs((y + 0.5f) / H * 2f - 1f);
+                        // A rounded rectangle: follows the screen's edges and corners.
+                        float d = Mathf.Pow(Mathf.Pow(u, 3f) + Mathf.Pow(v, 3f), 1f / 3f);
+                        float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.62f, 1.18f, d));
+                        texture.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+                    }
+                }
+                texture.Apply();
+                vignetteSprite = Sprite.Create(texture, new UnityEngine.Rect(0, 0, W, H), new Vector2(0.5f, 0.5f));
+            }
+            return vignetteSprite;
+        }
+    }
+
+    private void BuildLowHealthVignette()
+    {
+        Transform canvas = wordLayer.parent;
+        int below = wordLayer.GetSiblingIndex();
+        lowHealthBase = MakeVignette(canvas, "Low Health Vignette", new Color(0.35f, 0f, 0.02f, 0f));
+        lowHealthPulse = MakeVignette(canvas, "Low Health Pulse", new Color(1f, 0.08f, 0.06f, 0f));
+        lowHealthPulse.transform.SetSiblingIndex(below);
+        lowHealthBase.transform.SetSiblingIndex(below);
+        if (healthBar.fillRect != null)
+        {
+            healthFill = healthBar.fillRect.GetComponent<Image>();
+            if (healthFill != null) healthFillColor = healthFill.color;
+        }
+    }
+
+    private Image MakeVignette(Transform parent, string name, Color color)
+    {
+        Image image = CreateImage(name, (RectTransform)parent, color);
+        image.sprite = VignetteSprite;
+        image.raycastTarget = false;
+        StretchToParent(image.rectTransform);
+        image.gameObject.SetActive(false);
+        return image;
+    }
+
+    // Heart beat: a strong "lub" and a softer "dub", 0..1.
+    private static float HeartBeat(float phase)
+    {
+        float lub = Mathf.Exp(-Mathf.Pow((phase - 0.05f) / 0.06f, 2f));
+        float dub = 0.6f * Mathf.Exp(-Mathf.Pow((phase - 0.27f) / 0.06f, 2f));
+        return Mathf.Clamp01(lub + dub);
+    }
+
+    private float heartPhase;
+
+    private void UpdateLowHealth(GameManager game)
+    {
+        bool playing = game != null && game.State == GameState.Playing && game.Spawner != null;
+        int bite = playing ? Mathf.Max(1, game.Spawner.NormalBiteDamage) : 1;
+        float danger = 0f; // 0 at three bites from death, 1 at one bite
+        bool low = playing && game.Health > 0 && game.Health <= 3 * bite;
+        if (low)
+        {
+            danger = Mathf.Clamp01(Mathf.InverseLerp(3f * bite, bite, game.Health));
+        }
+        if (playing && lastHealth >= 0 && game.Health < lastHealth && low)
+        {
+            biteSpike = 1f;
+        }
+        lastHealth = playing ? game.Health : -1;
+
+        lowHealthShown = Mathf.MoveTowards(lowHealthShown, low ? 1f : 0f, Time.unscaledDeltaTime * (low ? 2.5f : 1.2f));
+        biteSpike = Mathf.MoveTowards(biteSpike, 0f, Time.unscaledDeltaTime * 2.2f);
+        bool on = lowHealthShown > 0.001f;
+        SetShown(lowHealthBase.gameObject, on);
+        SetShown(lowHealthPulse.gameObject, on);
+        if (!on)
+        {
+            if (healthFill != null) healthFill.color = healthFillColor;
+            return;
+        }
+
+        float bpm = Mathf.Lerp(72f, 140f, danger);
+        heartPhase = Mathf.Repeat(heartPhase + Time.unscaledDeltaTime * bpm / 60f, 1f);
+        float beat = HeartBeat(heartPhase);
+
+        Color baseColor = lowHealthBase.color;
+        baseColor.a = lowHealthShown * Mathf.Lerp(0.55f, 0.9f, danger);
+        lowHealthBase.color = baseColor;
+        Color pulseColor = lowHealthPulse.color;
+        pulseColor.a = lowHealthShown * Mathf.Clamp01(Mathf.Lerp(0.25f, 0.6f, danger) * beat + 0.75f * biteSpike);
+        lowHealthPulse.color = pulseColor;
+
+        if (healthFill != null)
+        {
+            healthFill.color = Color.Lerp(healthFillColor, new Color(1f, 0.15f, 0.12f), lowHealthShown * Mathf.Max(beat, 0.35f));
+        }
     }
 
     // ---- "New zombie discovered" notice (right edge, under the score) ----
@@ -277,11 +394,7 @@ public class HUD : MonoBehaviour
         UpdateMultiKill();
         UpdateRedFlash();
         GameManager game = GameManager.Instance;
-        bool warn = game != null && game.State == GameState.Playing && game.Spawner != null
-            && game.Health > 0 && game.Health <= 3 * game.Spawner.NormalBiteDamage;
-        SetShown(lowHealthWarning.gameObject, warn);
-        if (warn)
-            lowHealthWarning.alpha = 0.5f + 0.14f * Mathf.Sin(Time.unscaledTime * 3f);
+        UpdateLowHealth(game);
         UpdatePowerPulses();
         UpdateShieldLook();
         UpdateComboRewardBar();
@@ -290,7 +403,6 @@ public class HUD : MonoBehaviour
         UpdateComboLook();
         UpdateHint();
         UpdateQuizPop();
-        UpdateHealthOffer();
         HandlePauseMenuKeys();
     }
 
@@ -669,52 +781,6 @@ public class HUD : MonoBehaviour
         healthLag.anchorMax = new Vector2(Mathf.Max(healthLagShare, healthShare), 1f);
     }
 
-    // ---- Health word (under the health bar, see HealthWord) ----
-    //   type  medkit  for health
-    // A small line on a dark pill just under the bar; it pops in when offered.
-
-    private RectTransform healthOffer;   // null until first offered
-    private CanvasGroup healthOfferGroup;
-    private TMP_Text healthOfferWord;
-    private float healthOfferShownAt;
-    private bool healthOfferOn;
-
-    public TMP_Text HealthOfferLabel
-    {
-        get
-        {
-            if (healthOffer == null)
-            {
-                BuildHealthOffer();
-            }
-            return healthOfferWord;
-        }
-    }
-
-    public void ShowHealthOffer(bool on)
-    {
-        if (healthOffer == null)
-        {
-            BuildHealthOffer();
-        }
-        if (on && !healthOfferOn)
-        {
-            healthOfferShownAt = Time.unscaledTime;
-        }
-        healthOfferOn = on;
-        if (on)
-        {
-            healthOffer.gameObject.SetActive(true);
-        }
-    }
-
-    public void SetHealthOffer(string coloredWord)
-    {
-        HealthOfferLabel.text = "<color=#B8BEC8>type</color>  <b>" + coloredWord + "</b>  <color=#B8BEC8>for health</color>";
-        Vector2 size = healthOfferWord.GetPreferredValues(healthOfferWord.text);
-        healthOffer.sizeDelta = new Vector2(size.x + 36f, 46f);
-    }
-
     // "+30 HEALTH" rises off the health bar.
     public void ShowHealthGain(int amount)
     {
@@ -731,71 +797,6 @@ public class HUD : MonoBehaviour
         text.alignment = TextAlignmentOptions.Left;
         StartCoroutine(RiseAndFade(text, text.rectTransform.anchoredPosition));
         StartCoroutine(PopIn(bar));
-    }
-
-    private void BuildHealthOffer()
-    {
-        Image pill = CreateImage("Health Word", readoutLayer, new Color(0.03f, 0.05f, 0.08f, 0.78f));
-        healthOffer = pill.rectTransform;
-        pill.raycastTarget = false;
-        healthOfferGroup = pill.gameObject.AddComponent<CanvasGroup>();
-        healthOfferGroup.blocksRaycasts = false;
-        Image strip = CreateImage("Strip", healthOffer, Palette.WordCrate);
-        strip.rectTransform.anchorMin = Vector2.zero;
-        strip.rectTransform.anchorMax = new Vector2(0f, 1f);
-        strip.rectTransform.pivot = LeftMiddle;
-        strip.rectTransform.sizeDelta = new Vector2(5f, 0f);
-        strip.rectTransform.anchoredPosition = Vector2.zero;
-        healthOfferWord = CreateText(healthOffer, "Text", "", 26f, Vector2.zero);
-        StretchToParent(healthOfferWord.rectTransform);
-        healthOfferWord.rectTransform.offsetMin = new Vector2(18f, 0f);
-        healthOfferWord.alignment = TextAlignmentOptions.Left;
-        healthOfferWord.textWrappingMode = TextWrappingModes.NoWrap;
-        healthOfferWord.color = Palette.WordCrate;
-        healthOffer.gameObject.SetActive(false);
-    }
-
-    // Every frame while it is up: just under the health bar, fading in / out.
-    private void UpdateHealthOffer()
-    {
-        if (healthOffer == null || !healthOffer.gameObject.activeSelf)
-        {
-            return;
-        }
-        float target = healthOfferOn && healthBar.gameObject.activeInHierarchy ? 1f : 0f;
-        healthOfferGroup.alpha = Mathf.MoveTowards(healthOfferGroup.alpha, target, Time.unscaledDeltaTime * 5f);
-        if (!healthOfferOn && healthOfferGroup.alpha <= 0f)
-        {
-            healthOffer.gameObject.SetActive(false);
-            return;
-        }
-
-        // Under the bar, lined up with the "Health" label on its left.
-        RectTransform bar = (RectTransform)healthBar.transform;
-        Vector3[] corners = new Vector3[4];
-        bar.GetWorldCorners(corners);
-        Vector2 bottomLeft = (Vector2)readoutLayer.InverseTransformPoint(corners[0]) - readoutLayer.rect.center;
-        float left = bottomLeft.x;
-        if (HealthLabel != null)
-        {
-            RectTransform label = HealthLabel as RectTransform;
-            if (label != null)
-            {
-                label.GetWorldCorners(corners);
-                left = Mathf.Min(left, ((Vector2)readoutLayer.InverseTransformPoint(corners[0]) - readoutLayer.rect.center).x);
-            }
-        }
-        float pop = Mathf.Clamp01((Time.unscaledTime - healthOfferShownAt) / 0.35f);
-        float scale = Mathf.LerpUnclamped(1.25f, 1f, 1f - Mathf.Pow(1f - pop, 3f));
-        healthOffer.anchorMin = healthOffer.anchorMax = Centre;
-        healthOffer.pivot = new Vector2(0f, 1f);
-        float top = bottomLeft.y - 14f;
-        if (comboRewardBar != null && comboRewardBar.gameObject.activeInHierarchy && !float.IsNaN(EnergyRowBottom))
-        {
-            top = Mathf.Min(top, EnergyRowBottom - 10f);
-        }
-        healthOffer.anchoredPosition = new Vector2(left, top);
-        healthOffer.localScale = new Vector3(scale, scale, 1f);
     }
 
     public void SetWave(int wave, int waveCount)
@@ -3936,10 +3937,6 @@ public class HUD : MonoBehaviour
             shieldGlow.gameObject.SetActive(false);
         }
         HideShieldPrompt();
-        if (healthOffer != null)
-        {
-            healthOffer.gameObject.SetActive(false);
-        }
 
         TMP_Text message;
         if (won)

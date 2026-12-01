@@ -40,7 +40,7 @@
 //     keys type nothing, so they never clash with typing.
 //   - Tab raises the SHIELD at once (no damage for a few seconds; one per
 //     wave, see Powers). Words drawn on the HUD rather than in the world
-//     (IScreenWord: the health word under the health bar) are typed like any
+//     (IScreenWord: the shield word drawn by the HUD) are typed like any
 //     word, but no bullets fly.
 //   - TARGET LOCK: once a word is started, the player is locked onto it.
 //     A letter that does not fit it is a wrong key (it never jumps to

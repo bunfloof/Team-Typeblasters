@@ -79,6 +79,112 @@ public class SupplyCrate : MonoBehaviour, ITypingTarget
     // True once it has been opened.
     public bool IsOpened { get; private set; }
 
+    // ---- Medkit drops ----
+    // Health is not a word under the health bar any more: when the player is
+    // hurt, WaveSpawner drops a MEDKIT into the fight, in view (DropMedkit).
+    // It falls out of the sky, bounces, and shows its word once it lands;
+    // typing it shoots it open for +HealAmount health. An unused one is
+    // taken away at the end of the wave (it is never in the scene file).
+
+    private const float DropHeight = 9f;     // metres above the ground it falls from
+    private const float DropSeconds = 0.55f;
+
+    // True for a medkit dropped during play (destroyed, not kept, once used).
+    public bool IsDrop { get; private set; }
+
+    // Builds a medkit on the ground at 'ground' and starts its fall.
+    // WaveSpawner gives it its word (Activate) when it lands: see Landed.
+    public static SupplyCrate DropMedkit(Vector3 ground, Vector3 faceToward)
+    {
+        GameObject root = new GameObject("Medkit Drop");
+        Vector3 flat = faceToward - ground;
+        flat.y = 0f;
+        root.transform.SetPositionAndRotation(ground,
+            flat.sqrMagnitude > 0.01f ? Quaternion.LookRotation(flat) : Quaternion.identity);
+
+        GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        body.name = "Medkit";
+        body.transform.SetParent(root.transform, false);
+        body.transform.localPosition = new Vector3(0f, Size * 0.5f, 0f);
+        body.transform.localScale = new Vector3(Size, Size * 0.8f, Size);
+        body.GetComponent<Renderer>().sharedMaterial = Palette.Unlit(new Color(0.93f, 0.95f, 0.97f));
+        Destroy(body.GetComponent<Collider>()); // nothing collides with it (bullets fly to HitPoint)
+
+        // A green cross on the top and on every side: "health" from any angle.
+        Material cross = Palette.Unlit(Palette.WordCrate);
+        Vector3[] faces = { Vector3.up, Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
+        foreach (Vector3 face in faces)
+        {
+            for (int bar = 0; bar < 2; bar++)
+            {
+                GameObject plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                plate.name = "Cross";
+                Destroy(plate.GetComponent<Collider>());
+                plate.transform.SetParent(body.transform, false);
+                plate.transform.localPosition = face * 0.505f;
+                plate.transform.localRotation = Quaternion.FromToRotation(Vector3.forward, face)
+                    * Quaternion.Euler(0f, 0f, bar == 0 ? 0f : 90f);
+                plate.transform.localScale = new Vector3(0.62f, 0.2f, 0.01f);
+                plate.GetComponent<Renderer>().sharedMaterial = cross;
+            }
+        }
+
+        SupplyCrate crate = root.AddComponent<SupplyCrate>();
+        crate.kind = SupplyKind.Health;
+        crate.cube = body;
+        crate.IsDrop = true;
+        crate.StartCoroutine(crate.Fall(body.transform));
+        return crate;
+    }
+
+    // A dropped medkit's word label lives on the HUD, not under the crate.
+    private void OnDestroy()
+    {
+        if (IsDrop && Label != null)
+        {
+            Destroy(Label.gameObject);
+        }
+    }
+
+    // True once a dropped medkit has hit the ground (it can be given its word).
+    public bool Landed { get; private set; } = true;
+
+    private System.Collections.IEnumerator Fall(Transform body)
+    {
+        Landed = false;
+        Vector3 rest = body.localPosition;
+        for (float time = 0f; time < DropSeconds; time += Time.deltaTime)
+        {
+            float t = time / DropSeconds;
+            body.localPosition = rest + Vector3.up * (DropHeight * (1f - t * t)); // falls faster and faster
+            body.localRotation = Quaternion.Euler(0f, 220f * (1f - t), 0f);
+            yield return null;
+        }
+        body.localPosition = rest;
+        body.localRotation = Quaternion.identity;
+        CameraDirector.Shake(0.08f);
+        Landed = true;
+
+        // A short squash and two little bounces, then a slow bob so it catches the eye.
+        Vector3 scale = body.localScale;
+        for (float time = 0f; time < 0.45f; time += Time.deltaTime)
+        {
+            float t = time / 0.45f;
+            float bounce = Mathf.Abs(Mathf.Sin(t * Mathf.PI * 2f)) * (1f - t) * 0.35f;
+            float squash = 1f - 0.25f * (1f - t) * Mathf.Abs(Mathf.Cos(t * Mathf.PI * 2f));
+            body.localPosition = rest + Vector3.up * bounce;
+            body.localScale = new Vector3(scale.x * (2f - squash), scale.y * squash, scale.z * (2f - squash));
+            yield return null;
+        }
+        body.localScale = scale;
+        while (body != null && !IsOpened)
+        {
+            body.localPosition = rest + Vector3.up * (0.08f + 0.08f * Mathf.Sin(Time.time * 3f));
+            body.localRotation = Quaternion.Euler(0f, Time.time * 40f, 0f);
+            yield return null;
+        }
+    }
+
     public int TypedCount { get; private set; }  // letters typed so far
 
     // Makes it typeable (shows its word).
@@ -124,6 +230,10 @@ public class SupplyCrate : MonoBehaviour, ITypingTarget
             Destroy(Label.gameObject);
         }
         Destroy(cube);
+        if (IsDrop)
+        {
+            Destroy(gameObject, 0.1f); // nothing keeps a dropped medkit (lists null-check their crates)
+        }
 
         // Analytics: what the crate gave (health is capped at full, a power at 3).
         AnalyticsEvent e = Analytics.NewEvent("crate");
@@ -137,6 +247,7 @@ public class SupplyCrate : MonoBehaviour, ITypingTarget
         {
             GameManager.Instance.Heal(HealAmount);
             text = "+" + HealAmount + " HEALTH";
+            hud.ShowHealthGain(HealAmount);
         }
         else
         {
@@ -202,7 +313,7 @@ public class SupplyCrate : MonoBehaviour, ITypingTarget
 
     public Vector3 HitPoint
     {
-        get { return transform.position + Vector3.up * (Size * 0.5f); }
+        get { return IsDrop && cube != null ? cube.transform.position : transform.position + Vector3.up * (Size * 0.5f); }
     }
 
     public Vector3 LabelAnchor
