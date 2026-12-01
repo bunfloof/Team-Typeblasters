@@ -1387,6 +1387,45 @@ public class Zombie : MonoBehaviour, ITypingTarget
     private float biteTimer = -1f;           // below 0: it has not reached the player yet
     private int bites;
 
+    private static readonly Color BossThreatAmber = new Color(1f, 0.69f, 0.22f);
+    private BlastRing bossThreatRing;
+    private TMP_Text bossThreatMarker;
+
+    public float BossBiteEstimate(Vector3 playerPosition)
+    {
+        if (!IsAlive || IsLurking || Powers.IsFrozen)
+            return float.PositiveInfinity;
+
+        float remaining = Mathf.Max(0f, FlatDistance(transform.position, playerPosition) - BiteRange);
+        float approachSpeed = speed * Powers.EnemySpeedFactor * (flinchTimer > 0f ? flinchSlowdown : 1f);
+        if (remaining > 0f && approachSpeed <= 0f)
+            return float.PositiveInfinity;
+
+        float walkTime = remaining > 0f ? remaining / approachSpeed : 0f;
+        float windup = biteTimer < 0f ? FirstBiteDelay : biteTimer;
+        return walkTime + windup / Mathf.Max(0.01f, DynamicDifficulty.AttackRateFactor);
+    }
+
+    public void ShowBossThreat(Vector3 playerPosition, bool fightActive, bool urgent)
+    {
+        bool near = fightActive && IsAlive && !IsLurking
+            && FlatDistance(transform.position, playerPosition) <= BiteRange + 3f;
+        if (near && bossThreatRing == null)
+            bossThreatRing = BlastRing.Create(transform, 0.68f, BossThreatAmber);
+        if (bossThreatRing != null)
+            bossThreatRing.gameObject.SetActive(near);
+
+        if (urgent && bossThreatMarker == null)
+        {
+            bossThreatMarker = Ui.Label(Label.rectTransform, "Urgent Enemy", "!", 28f, FontStyles.Bold);
+            bossThreatMarker.color = BossThreatAmber;
+            Ui.Place(bossThreatMarker.rectTransform, Ui.TopRight, new Vector2(1f, 0f),
+                new Vector2(0f, 1f), new Vector2(24f, 28f));
+        }
+        if (bossThreatMarker != null)
+            bossThreatMarker.enabled = urgent;
+    }
+
     private void Attack()
     {
         if (biteTimer < 0f)

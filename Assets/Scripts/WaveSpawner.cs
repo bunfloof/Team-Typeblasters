@@ -399,7 +399,43 @@ public class WaveSpawner : MonoBehaviour
     {
         UpdateZombieSight();
         LayoutLabels();
+        UpdateBossThreatMarkers();
         UpdateThreatArrows();
+    }
+
+    private void UpdateBossThreatMarkers()
+    {
+        bool fightActive = !IsEndlessMode && boss != null && boss.IsAlive;
+        Vector3 playerPosition = PlayerPosition;
+        Zombie first = null;
+        Zombie second = null;
+        float firstTime = 2.5f;
+        float secondTime = 2.5f;
+        if (fightActive)
+        {
+            foreach (Zombie zombie in aliveZombies)
+            {
+                if (zombie.Label == null || !zombie.Label.enabled)
+                    continue;
+
+                float estimate = zombie.BossBiteEstimate(playerPosition);
+                if (estimate < firstTime)
+                {
+                    second = first;
+                    secondTime = firstTime;
+                    first = zombie;
+                    firstTime = estimate;
+                }
+                else if (estimate < secondTime)
+                {
+                    second = zombie;
+                    secondTime = estimate;
+                }
+            }
+        }
+
+        foreach (Zombie zombie in aliveZombies)
+            zombie.ShowBossThreat(playerPosition, fightActive, zombie == first || zombie == second);
     }
 
     // ---- A word only while its zombie can be seen ----

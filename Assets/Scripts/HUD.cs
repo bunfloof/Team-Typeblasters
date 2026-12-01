@@ -1422,7 +1422,7 @@ public class HUD : MonoBehaviour
     {
         foreach (TMP_Text label in lostPanel.GetComponentsInChildren<TMP_Text>(true))
         {
-            if (label == null || label == lostScoreText)
+            if (label == null || label == lostScoreText || label.name == "Title Shadow")
                 continue;
 
             if (label.text.IndexOf("DIED", System.StringComparison.OrdinalIgnoreCase) >= 0)
@@ -3953,12 +3953,12 @@ public class HUD : MonoBehaviour
             }
         }
 
-        // The stats replace "Final score: ...".
-        message.text = StatsText(stats);
+        // The four numbers go on tiles (ResultsPanelStyle); the text keeps only the extra lines below.
+        message.text = "";
         if (endlessRecord != null)
         {
             string newRecord = endlessRecord.NewBestWave || endlessRecord.NewBestScore
-                ? "  <color=#40DBCC><b>NEW RECORD!</b></color>"
+                ? "  <color=#E0262A><b>NEW RECORD!</b></color>"
                 : "";
         
             message.text += "\n<size=85%>"
@@ -3970,8 +3970,10 @@ public class HUD : MonoBehaviour
         }
         if (!won && Checkpoint.Has(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name))
         {
-            message.text += "\n<color=#40DBCC><b>ENTER</b>  continue from Wave " + (Checkpoint.WaveIndex + 1) + "</color>";
+            message.text += "\n<color=#EDE8DE><b>ENTER</b>  continue from Wave " + (Checkpoint.WaveIndex + 1) + "</color>";
         }
+        message.text = message.text.TrimStart('\n');
+        ResultsPanelStyle.Apply(won ? wonPanel : lostPanel, message, stats.Score, AccuracyText(stats), stats.BestCombo, TimeText(stats));
         if (!won)
         {
             // The panel's button goes on from the checkpoint when there is one.
@@ -3986,27 +3988,17 @@ public class HUD : MonoBehaviour
         }
     }
 
-    // Four lines, e.g.
-    //   Score 12750
-    //   Accuracy 97.5%    Speed 62 WPM
-    //   Kills 50    Best combo x51    Biggest blast x7
-    //   Time 4:12    Typing HARD    Adaptive ON
-    private static string StatsText(RunStats stats)
+    // The numbers shown on the result tiles: accuracy like "97.5%" and time like "4:12".
+    private static string AccuracyText(RunStats stats)
+    {
+        // InvariantCulture: always a dot in "97.5", whatever the computer's language.
+        return stats.HasTypingAttempts ? stats.Accuracy.ToString("0.0", CultureInfo.InvariantCulture) + "%" : "00.0%";
+    }
+
+    private static string TimeText(RunStats stats)
     {
         int seconds = Mathf.FloorToInt(stats.Seconds);
-        string time = (seconds / 60) + ":" + (seconds % 60).ToString("00");
-        // InvariantCulture: always a dot in "97.5", whatever the computer's language.
-        string accuracy = stats.HasTypingAttempts ? stats.Accuracy.ToString("0.0", CultureInfo.InvariantCulture) + "%" : "00.0%";
-
-        return "<size=125%>" + StatLabel + "Score</color>  <b>" + stats.Score + "</b></size>\n"
-            + StatLabel + "Accuracy</color>  <b>" + accuracy + "</b>     "
-            + StatLabel + "Speed</color>  <b>" + SpeedText() + "</b>\n"
-            + StatLabel + "Kills</color>  <b>" + stats.Kills + "</b>     "
-            + StatLabel + "Best combo</color>  <b>x" + stats.BestCombo + "</b>     "
-            + StatLabel + "Biggest blast</color>  <b>x" + stats.BiggestMultiKill + "</b>\n"
-            + StatLabel + "Time</color>  <b>" + time + "</b>     "
-            + StatLabel + "Typing</color>  <b>" + TypingSettings.Name(TypingSettings.Difficulty) + "</b>     "
-            + StatLabel + "Adaptive</color>  <b>" + AdaptiveText() + "</b>";
+        return (seconds / 60) + ":" + (seconds % 60).ToString("00");
     }
 
     // The typing speed the game measured in THIS run (DynamicDifficulty, the

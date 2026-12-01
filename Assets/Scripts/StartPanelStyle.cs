@@ -50,7 +50,7 @@ public class StartPanelStyle : MonoBehaviour
             if (hintText != null)
             {
                 MenuArt.Style(hintText, 0.12f, Ink);
-                hintText.color = new Color(0.72f, 0.80f, 0.93f);
+                hintText.color = new Color(0.62f, 0.60f, 0.62f);
             }
         }
 
@@ -130,15 +130,13 @@ public class StartPanelStyle : MonoBehaviour
 
     private static Color LevelColor(string sceneName)
     {
-        if (sceneName == "Hard") return new Color(1f, 0.58f, 0.25f);
-        if (sceneName == "Endless") return new Color(0.82f, 0.45f, 1f);
-        return Ui.Teal;
+        return Cream;
     }
 
     // ---- Buttons ----
 
     // START: the slanted yellow comic block. MENU: a terminal button (pale outline, dark face).
-    private static void StyleButton(Button button, bool primary)
+    public static void StyleButton(Button button, bool primary)
     {
         if (button == null) return;
         Image face = button.targetGraphic as Image;
@@ -173,7 +171,7 @@ public class StartPanelStyle : MonoBehaviour
 
         foreach (TMP_Text label in button.GetComponentsInChildren<TMP_Text>(true))
         {
-            label.fontStyle = FontStyles.Bold;
+            label.fontStyle |= FontStyles.Bold;
             MenuArt.Style(label, primary ? 0.12f : 0.1f, Ink);
             label.color = primary ? Ink : Cream;
         }
@@ -214,7 +212,7 @@ public class StartPanelStyle : MonoBehaviour
         {
             label.fontStyle = FontStyles.Bold;
             MenuArt.Style(label, 0.12f, Ink);
-            label.color = new Color(0.86f, 0.90f, 0.97f);
+            label.color = Cream;
         }
     }
 
