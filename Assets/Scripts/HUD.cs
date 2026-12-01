@@ -191,9 +191,9 @@ public class HUD : MonoBehaviour
         lowHealthWarning.blocksRaycasts = false;
         warningFrame.gameObject.SetActive(false);
 
-        gameplayPauseButton = SettingsPanel.AddButton(readoutLayer, new Vector2(-32f, -32f),
+        gameplayPauseButton = SettingsPanel.AddButton(readoutLayer, new Vector2(-24f, -24f),
             () => GameManager.Instance.PauseGame(), "PAUSE");
-        gameplayPauseButton.transform.localScale = Vector3.one * 0.7f;
+        gameplayPauseButton.transform.localScale = Vector3.one * 1.1f;
         gameplayPauseButton.gameObject.SetActive(false);
 
         PowerScreenEffect.Create(wordLayer, readoutLayer); // FREEZE frost / FRENZY heat at the screen's edges, with their timers
@@ -577,6 +577,9 @@ public class HUD : MonoBehaviour
         if (healthNumber != null)
         {
             healthNumber.text = health.ToString();
+            bool isFull = health >= maxHealth;
+            healthNumber.color = isFull ? Color.black : Color.white;
+            healthNumber.fontStyle = isFull ? FontStyles.Bold : FontStyles.Normal;
         }
         if (share < healthLagShare)
         {
@@ -3119,7 +3122,11 @@ public class HUD : MonoBehaviour
             BuildComboReward();
         }
         comboRewardTarget = Mathf.Clamp01(progress);
-        energyNumber.text = GameManager.Instance != null ? GameManager.Instance.SkillEnergy.ToString() : "0";
+        int energy = GameManager.Instance != null ? GameManager.Instance.SkillEnergy : 0;
+        energyNumber.text = energy.ToString();
+        bool isFull = energy >= GameManager.MaxSkillEnergy;
+        energyNumber.color = isFull ? Color.black : Color.white;
+        energyNumber.fontStyle = isFull ? FontStyles.Bold : FontStyles.Normal;
         comboRewardFillImage.color = color;
     }
 

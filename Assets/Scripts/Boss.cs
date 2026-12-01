@@ -103,6 +103,7 @@ public class Boss : MonoBehaviour
     private readonly List<EnergyOrb> orbs = new List<EnergyOrb>();        // orbs fired and still in the air
     private readonly List<QuizAnswer> answers = new List<QuizAnswer>();   // the quiz answers on screen
     private readonly List<GameObject> charges = new List<GameObject>();   // orbs charging in a hand / the chest
+    private readonly List<GameObject> shockwaves = new List<GameObject>(); // stomp rings still growing (they are not children of the boss)
     private BossLimb head, leftArm, rightArm, leftLeg, rightLeg;
     private Renderer torso;
     private HUD hud;
@@ -539,6 +540,7 @@ public class Boss : MonoBehaviour
     private IEnumerator Shockwave(Vector3 at)
     {
         Transform ringHolder = new GameObject("Shockwave").transform;
+        shockwaves.Add(ringHolder.gameObject);
         at.y = transform.position.y;
         ringHolder.position = at;
         BlastRing ring = BlastRing.Create(ringHolder, 0.5f, attackColor);
@@ -549,7 +551,22 @@ public class Boss : MonoBehaviour
             ring.SetRadius(Mathf.Lerp(0.5f, 9f, time / duration));
             yield return null;
         }
+        shockwaves.Remove(ringHolder.gameObject);
         Destroy(ringHolder.gameObject);
+    }
+
+    // The boss died while a stomp ring was still growing: StopAllCoroutines
+    // killed the coroutine that would have removed it, so remove it here.
+    private void ClearShockwaves()
+    {
+        foreach (GameObject ring in shockwaves)
+        {
+            if (ring != null)
+            {
+                Destroy(ring);
+            }
+        }
+        shockwaves.Clear();
     }
 
     // Runs step(t) with t going 0 -> 1 over 'seconds' of play. Time stands still
@@ -964,6 +981,7 @@ public class Boss : MonoBehaviour
         attacking = false;
         windUp = 0f;
         ClearCharges();
+        ClearShockwaves();
 
         if (awardKill)
         {
@@ -1016,6 +1034,7 @@ public class Boss : MonoBehaviour
     private void OnDestroy()
     {
         ClearCharges(); // charges have no parent: they would stay behind
+        ClearShockwaves();
     }
 
     // ---- Shake ----
