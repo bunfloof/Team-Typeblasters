@@ -1,6 +1,6 @@
 // Barrel.cs
 // ---------------------------------------------------------------------------
-// An explosive barrel: a plain red cylinder standing in the level. While its
+// An explosive barrel: a sci-fi fuel canister standing in the level (see PropLook). While its
 // area is being fought it is ACTIVE: it shows a word (orange) and its blast
 // ring on the ground. Typing the word shoots it and it explodes, killing every
 // zombie inside the ring, exactly like a red zombie. Tip for players: type all
@@ -36,6 +36,23 @@ public class Barrel : MonoBehaviour, ITypingTarget
     private bool isActive;                 // true between Activate and Deactivate
     private BlastRing ring;
 
+    // The sci-fi look (PropLook): a dark red fuel canister with bands, glowing
+    // fuel slits and a warning light, lit while it can be typed.
+    private PropLook.Lights lights;
+
+    private void Awake()
+    {
+        if (cylinder != null)
+        {
+            lights = PropLook.DressBarrel(cylinder);
+        }
+    }
+
+    private void Update()
+    {
+        PropLook.Animate(lights, isActive && !IsExploded);
+    }
+
     // True once it has exploded.
     public bool IsExploded { get; private set; }
 
@@ -58,7 +75,8 @@ public class Barrel : MonoBehaviour, ITypingTarget
             Label = hud.CreateWordLabel(new Vector2(0.5f, 0f)); // centred above the barrel
         }
         Label.color = Palette.WordBarrel;
-        Label.fontStyle = TMPro.FontStyles.Bold | TMPro.FontStyles.Italic; // its own look: red, bold italic, no dark plate
+        // Its own look: red, no dark plate (the word font is italic already).
+        Label.fontStyle = Label.font != null && Label.font.name.StartsWith("WordFont") ? TMPro.FontStyles.Normal : TMPro.FontStyles.Bold | TMPro.FontStyles.Italic;
         hud.RemoveWordPlate(Label);
         Label.gameObject.SetActive(true); // WaveSpawner.LayoutLabels places it and shows it
         RefreshLabel();

@@ -1,10 +1,10 @@
 // SupplyCrate.cs
 // ---------------------------------------------------------------------------
-// A supply crate: a plain coloured cube standing in the level. While its area
+// A supply crate: a sci-fi supply cell standing in the level (see PropLook). While its area
 // is being fought it shows a word. Typing the word shoots it open and gives
 // its reward (the word itself hints at what is inside):
-//   Health - white cube, green word:  +HealAmount health
-//   Energy - teal cube, teal word:    +EnergyAmount skill energy (the same
+//   Health - green cross, green word:  +HealAmount health
+//   Energy - teal slits, teal word:    +EnergyAmount skill energy (the same
 //            teal as the ENERGY number on the HUD, so it reads "energy")
 // Grabbing one costs time while zombies keep walking: a small gamble.
 //
@@ -58,20 +58,22 @@ public class SupplyCrate : MonoBehaviour, ITypingTarget
         get { return kind == SupplyKind.Health ? SupplyKind.Health : SupplyKind.Energy; }
     }
 
-    // An energy crate is painted the energy teal (its prefab still carries the
-    // old lure / freeze material).
+    // The sci-fi look (PropLook): a graphite cell in a gunmetal frame with a
+    // teal slit (energy) or a green cross (health) on every side, lit while
+    // it can be typed. Its prefab still carries the old flat material.
+    private PropLook.Lights lights;
+
     private void Awake()
     {
-        if (Kind == SupplyKind.Energy && cube != null)
+        if (cube != null)
         {
-            Renderer cubeRenderer = cube.GetComponent<Renderer>();
-            if (cubeRenderer != null)
-            {
-                // Unlit: exactly the HUD's ENERGY teal whatever the light (the
-                // forest's light made a lit cube look green beside the teal word).
-                cubeRenderer.sharedMaterial = Palette.Unlit(Palette.Energy);
-            }
+            lights = PropLook.DressCrate(cube, Kind == SupplyKind.Health);
         }
+    }
+
+    private void Update()
+    {
+        PropLook.Animate(lights, isActive && !IsOpened);
     }
 
     // True once it has been opened.

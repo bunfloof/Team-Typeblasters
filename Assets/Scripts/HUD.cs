@@ -196,6 +196,9 @@ public class HUD : MonoBehaviour
         gameplayPauseButton.transform.localScale = Vector3.one * 0.7f;
         gameplayPauseButton.gameObject.SetActive(false);
 
+        PowerScreenEffect.Create(wordLayer, readoutLayer); // FREEZE frost / FRENZY heat at the screen's edges, with their timers
+        SkinReadouts(); // the sci-fi look of the health bar, labels, wave and score (HudStyle)
+
         endlessWaveReward = GetComponent<EndlessWaveReward>();
         if (endlessWaveReward == null)
             endlessWaveReward = gameObject.AddComponent<EndlessWaveReward>();
@@ -283,6 +286,7 @@ public class HUD : MonoBehaviour
         UpdateShieldLook();
         UpdateComboRewardBar();
         UpdateFullGlow();
+        UpdateHealthLag();
         UpdateComboLook();
         UpdateHint();
         UpdateQuizPop();
@@ -564,6 +568,102 @@ public class HUD : MonoBehaviour
     {
         healthBar.maxValue = maxHealth;
         healthBar.value = health;
+        float share = maxHealth > 0 ? Mathf.Clamp01((float)health / maxHealth) : 0f;
+        if (healthFillImage != null)
+        {
+            // Green, turning orange-red as it runs low.
+            healthFillImage.color = Color.Lerp(HudStyle.HealthLow, HudStyle.HealthGood, Mathf.InverseLerp(0.2f, 0.55f, share));
+        }
+        if (healthNumber != null)
+        {
+            healthNumber.text = health.ToString();
+        }
+        if (share < healthLagShare)
+        {
+            healthLagHoldUntil = Time.unscaledTime + HealthLagHold; // a hit: the lost part lingers a moment
+        }
+        else
+        {
+            healthLagShare = share; // healed: nothing lingers
+        }
+        healthShare = share;
+    }
+
+    // ---- The sci-fi skin of the top readouts (see HudStyle) ----
+    //   HEALTH [|||||||||||||||    ] 75     the bar is in cells, its number inside;
+    //   ENERGY [||||||||:  :    :  ] 12     cost marks at the lure / freeze / RPG costs;
+    //   a hit leaves the lost part of the bar pale for a moment, then it drains.
+
+    private Image healthFillImage;
+    private RectTransform healthLag;     // the pale part just lost, under the fill
+    private TMP_Text healthNumber;
+    private float healthShare = 1f, healthLagShare = 1f, healthLagHoldUntil;
+    private const float HealthLagHold = 0.35f;   // seconds before the lost part drains
+    private const float HealthLagSpeed = 0.7f;   // bar lengths per second while it drains
+
+    private void SkinReadouts()
+    {
+        if (healthBar != null)
+        {
+            RectTransform bar = (RectTransform)healthBar.transform;
+            Transform background = bar.Find("Background");
+            if (background != null && background.GetComponent<Image>() != null)
+            {
+                background.GetComponent<Image>().color = HudStyle.BarBack;
+            }
+            if (healthBar.fillRect != null)
+            {
+                healthFillImage = healthBar.fillRect.GetComponent<Image>();
+                if (healthFillImage != null)
+                {
+                    healthFillImage.color = HudStyle.HealthGood;
+                }
+                // The lag bar: a pale twin of the fill, drawn just under it.
+                Image lag = HudStyle.NewImage("Damage Lag", healthBar.fillRect.parent, HudStyle.DamageLag);
+                healthLag = lag.rectTransform;
+                healthLag.SetSiblingIndex(healthBar.fillRect.GetSiblingIndex());
+                healthLag.anchorMin = Vector2.zero;
+                healthLag.anchorMax = Vector2.one;
+                healthLag.offsetMin = healthBar.fillRect.offsetMin;
+                healthLag.offsetMax = healthBar.fillRect.offsetMax;
+            }
+            HudStyle.Segments(bar, 10, new Color(0.02f, 0.035f, 0.06f, 0.6f));
+            healthNumber = CreateText(bar, "Health Number", "", 22f, Vector2.zero);
+            StretchToParent(healthNumber.rectTransform);
+            healthNumber.rectTransform.offsetMax = new Vector2(-8f, 0f);
+            healthNumber.alignment = TextAlignmentOptions.Right;
+            HudStyle.UseDisplayFont(healthNumber);
+            healthNumber.enableAutoSizing = true;
+            healthNumber.fontSizeMin = 12f;
+            healthNumber.fontSizeMax = 24f;
+        }
+        Transform label = wordLayer != null ? wordLayer.parent.Find("Health Label") : null;
+        TMP_Text labelText = label != null ? label.GetComponent<TMP_Text>() : null;
+        if (labelText != null)
+        {
+            HudStyle.UseDisplayFont(labelText);
+            labelText.text = "HEALTH";
+            labelText.color = HudStyle.Heading;
+            labelText.characterSpacing = 2f;
+        }
+        HudStyle.UseDisplayFont(waveText);
+        HudStyle.UseDisplayFont(scoreText);
+        HudStyle.UseDisplayFont(bannerText);
+        HudStyle.UseDisplayFont(multiKillText);
+    }
+
+    // The pale "just lost" part drains toward the health after a short hold.
+    private void UpdateHealthLag()
+    {
+        if (healthLag == null)
+        {
+            return;
+        }
+        if (Time.unscaledTime >= healthLagHoldUntil)
+        {
+            healthLagShare = Mathf.MoveTowards(healthLagShare, healthShare, HealthLagSpeed * Time.unscaledDeltaTime);
+        }
+        healthLag.anchorMax = new Vector2(Mathf.Max(healthLagShare, healthShare), 1f);
     }
 
     // ---- Health word (under the health bar, see HealthWord) ----
@@ -697,12 +797,12 @@ public class HUD : MonoBehaviour
 
     public void SetWave(int wave, int waveCount)
     {
-        waveText.text = waveCount > 0 ? "Wave " + wave + " / " + waveCount : "Wave " + wave;
+        waveText.text = HudStyle.Label("WAVE") + wave + (waveCount > 0 ? "<size=70%><color=#" + ColorUtility.ToHtmlStringRGB(HudStyle.Dim) + "> / " + waveCount + "</color></size>" : "");
     }
 
     public void SetScore(int score)
     {
-        scoreText.text = "Score " + score;
+        scoreText.text = HudStyle.Label("SCORE") + score.ToString("N0");
     }
 
     // ---- Combo (top-centre, big) ----
@@ -741,7 +841,7 @@ public class HUD : MonoBehaviour
             comboShakeTimer = ComboShakeSeconds;
         }
         shownCombo = combo;
-        comboText.text = "<size=50%>COMBO</size> x" + combo;
+        comboText.text = HudStyle.Label("COMBO") + "x" + combo;
         UpdateComboLook();
     }
 
@@ -846,8 +946,10 @@ public class HUD : MonoBehaviour
     // at the top-centre, in the readout layer so enemy words never cover it.
     private void BuildComboPlate()
     {
-        Image plate = CreateImage("ComboPlate", readoutLayer, new Color(0f, 0f, 0f, 0.55f));
+        Image plate = CreateImage("ComboPlate", readoutLayer, HudStyle.Plate);
         comboPlate = plate.rectTransform;
+        HudStyle.AccentLine(comboPlate, HudStyle.Accent, 3f);
+        HudStyle.CornerTicks(comboPlate, new Color(HudStyle.Accent.r, HudStyle.Accent.g, HudStyle.Accent.b, 0.7f));
         PlaceRect(comboPlate, TopCentre, TopCentre, new Vector2(0f, -ComboPlateTop), ComboPlateSize);
 
         comboText.rectTransform.SetParent(comboPlate, false);
@@ -859,6 +961,7 @@ public class HUD : MonoBehaviour
         comboText.alignment = TextAlignmentOptions.Center;
         comboText.textWrappingMode = TextWrappingModes.NoWrap;
         comboText.fontSharedMaterial = OutlineMaterial(comboText);
+        HudStyle.UseDisplayFont(comboText);
     }
 
     private bool targetWordAutoSized;
@@ -875,6 +978,12 @@ public class HUD : MonoBehaviour
             targetWordText.fontSizeMin = targetWordText.fontSize * 0.45f;
             targetWordText.enableAutoSizing = true;
             targetWordText.textWrappingMode = TextWrappingModes.NoWrap;
+            if (WordFont != null)
+            {
+                targetWordText.font = WordFont; // the same font as the words in the world
+                targetWordText.fontSharedMaterial = WordFont.material;
+                targetWordText.fontStyle = FontStyles.Normal;
+            }
         }
         targetWordText.text = richText;
     }
@@ -941,7 +1050,7 @@ public class HUD : MonoBehaviour
     // multi-kill, e.g. "WORD CHAIN x2!" with the bonus points under it.
     public void ShowWordChain(int words, int bonusPoints)
     {
-        ShowBigPopup("WORD CHAIN x" + words + "!", "+" + bonusPoints + " BONUS");
+        ShowBigPopup("WORD CHAIN x" + words + "!", "+" + bonusPoints + " BONUS", new Color(0.78f, 0.6f, 1f));
     }
 
     public void ShowMultiKill(int kills, int points)
@@ -964,7 +1073,10 @@ public class HUD : MonoBehaviour
             title = "MASSACRE!";
         }
 
-        ShowBigPopup(title, "x" + kills + " SCORE  +" + points);
+        // The colour climbs with the kills: cyan, gold, orange, red.
+        Color tier = kills <= 2 ? HudStyle.Accent : kills == 3 ? new Color(1f, 0.84f, 0.3f)
+            : kills == 4 ? new Color(1f, 0.56f, 0.16f) : new Color(1f, 0.26f, 0.2f);
+        ShowBigPopup(title, "x" + kills + " SCORE  +" + points, tier);
     }
 
     // Any big announcement ("FRENZY!", "RPG LOADED!"), in the multi-kill popup.
@@ -973,12 +1085,51 @@ public class HUD : MonoBehaviour
         ShowBigPopup(title, subtitle);
     }
 
-    // The big popup above the middle of the screen: a title, and a smaller line under it.
+    // The big popup above the middle of the screen: a title in its colour, a
+    // smaller dim line under it, and a thin line on each side of the title
+    // that shoots outward as it pops in (the HUD's sci-fi look).
     private void ShowBigPopup(string title, string subtitle)
     {
+        ShowBigPopup(title, subtitle, Color.white);
+    }
+
+    private RectTransform multiKillLeft, multiKillRight;
+    private Image multiKillLeftImage, multiKillRightImage;
+    private float multiKillLineY, multiKillHalfWidth;
+    private const float MultiKillLineLength = 130f;
+
+    private void ShowBigPopup(string title, string subtitle, Color color)
+    {
         if (EasyTutorial.Active != null && !EasyTutorial.Active.IsFinalWave) return;
-        multiKillText.text = title + "\n<size=55%>" + subtitle + "</size>";
+        multiKillText.text = title + "\n<size=50%><color=#" + ColorUtility.ToHtmlStringRGB(HudStyle.Dim)
+            + "><cspace=0.12em>" + subtitle + "</cspace></color></size>";
+        multiKillText.color = color;
         multiKillText.gameObject.SetActive(true);
+        multiKillText.transform.localScale = Vector3.one;
+        multiKillText.ForceMeshUpdate();
+        if (multiKillLeft == null)
+        {
+            multiKillLeftImage = HudStyle.NewImage("Line Left", multiKillText.transform, color);
+            multiKillRightImage = HudStyle.NewImage("Line Right", multiKillText.transform, color);
+            multiKillLeft = multiKillLeftImage.rectTransform;
+            multiKillRight = multiKillRightImage.rectTransform;
+            multiKillLeft.pivot = new Vector2(1f, 0.5f);   // grows to the left
+            multiKillRight.pivot = new Vector2(0f, 0.5f);  // grows to the right
+        }
+        multiKillLeftImage.color = color;
+        multiKillRightImage.color = color;
+        // Where the title line is, in the text's own space.
+        TMP_TextInfo info = multiKillText.textInfo;
+        if (info.lineCount > 0)
+        {
+            TMP_LineInfo line = info.lineInfo[0];
+            multiKillHalfWidth = (line.lineExtents.max.x - line.lineExtents.min.x) * 0.5f;
+            multiKillLineY = (line.ascender + line.descender) * 0.5f;
+        }
+        foreach (RectTransform side in new[] { multiKillLeft, multiKillRight })
+        {
+            side.anchorMin = side.anchorMax = new Vector2(0.5f, 0.5f);
+        }
         multiKillAge = 0f;
         UpdateMultiKill();
     }
@@ -1005,6 +1156,16 @@ public class HUD : MonoBehaviour
         // Alpha: 1, then down to 0 during the fade.
         float fadeStart = MultiKillPopSeconds + MultiKillHoldSeconds;
         multiKillText.alpha = 1f - Mathf.Clamp01((multiKillAge - fadeStart) / MultiKillFadeSeconds);
+
+        // The side lines shoot out during the pop and fade with the text.
+        if (multiKillLeft != null)
+        {
+            float grow = 1f - Mathf.Pow(1f - Mathf.Clamp01(multiKillAge / (MultiKillPopSeconds * 2f)), 3f);
+            float length = MultiKillLineLength * grow;
+            multiKillLeft.anchoredPosition = new Vector2(-multiKillHalfWidth - 18f, multiKillLineY);
+            multiKillRight.anchoredPosition = new Vector2(multiKillHalfWidth + 18f, multiKillLineY);
+            multiKillLeft.sizeDelta = multiKillRight.sizeDelta = new Vector2(length, 3f);
+        }
 
         multiKillAge += Time.deltaTime; // game time: the popup freezes while paused
     }
@@ -1382,12 +1543,57 @@ public class HUD : MonoBehaviour
             label.horizontalAlignment = HorizontalAlignmentOptions.Center;
         }
 
-        // A black outline keeps the white word readable over any background.
-        label.fontSharedMaterial = OutlineMaterial(label);
+        // The word font (Chakra Petch SemiBold Italic) with a black outline,
+        // readable over any background.
+        UseWordFont(label);
 
         label.enabled = false;
         AddWordPlate(label);
         return label;
+    }
+
+    // ---- The word font ----
+    // Every word to type (enemies, barrels, crates, the bottom box) uses
+    // Chakra Petch SemiBold Italic (SIL OFL 1.1, Assets/Fonts): squared, a
+    // little technical, like the robots. It is italic and semi-bold already,
+    // so no fake bold / italic is added. If the font asset is missing, the
+    // default font with its outline is used, as before.
+
+    private static TMP_FontAsset wordFont;
+    private static bool wordFontLoaded;
+    private Material wordFontMaterial;
+
+    private static TMP_FontAsset WordFont
+    {
+        get
+        {
+            if (!wordFontLoaded)
+            {
+                wordFont = Resources.Load<TMP_FontAsset>("Fonts/WordFont SDF");
+                wordFontLoaded = true;
+            }
+            return wordFont;
+        }
+    }
+
+    private void UseWordFont(TMP_Text label)
+    {
+        if (WordFont == null)
+        {
+            label.fontSharedMaterial = OutlineMaterial(label);
+            label.fontStyle = FontStyles.Bold | FontStyles.Italic;
+            return;
+        }
+        label.font = WordFont;
+        label.fontStyle = FontStyles.Normal;
+        if (wordFontMaterial == null)
+        {
+            wordFontMaterial = new Material(WordFont.material);
+            wordFontMaterial.EnableKeyword(ShaderUtilities.Keyword_Outline);
+            wordFontMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, Mathf.Max(wordOutlineWidth, 0.3f));
+            wordFontMaterial.SetColor(ShaderUtilities.ID_OutlineColor, Color.black);
+        }
+        label.fontSharedMaterial = wordFontMaterial;
     }
 
     // ---- Word plates ----
@@ -1498,7 +1704,7 @@ public class HUD : MonoBehaviour
         {
             wordMaterial = new Material(sample.fontSharedMaterial);
             wordMaterial.EnableKeyword(ShaderUtilities.Keyword_Outline);
-            wordMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, Mathf.Max(wordOutlineWidth, 0.3f)); // thick enough for coloured words
+            wordMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, Mathf.Max(wordOutlineWidth, 0.36f)); // thick enough for coloured words (0.36: a little bolder, reads over bright blasts and walls)
             wordMaterial.SetColor(ShaderUtilities.ID_OutlineColor, Color.black);
         }
         return wordMaterial;
@@ -2950,6 +3156,8 @@ public class HUD : MonoBehaviour
             float labelMiddle = (labelMin.y + labelMax.y) * 0.5f;
             comboRewardText.fontSize = healthText.fontSize * from.lossyScale.y / readoutLayer.lossyScale.y;
             comboRewardText.fontStyle = healthText.fontStyle;
+            comboRewardText.characterSpacing = healthText.characterSpacing;
+            comboRewardText.fontSharedMaterial = healthText.fontSharedMaterial;
             comboRewardText.font = healthText.font;
             comboRewardText.horizontalAlignment = healthText.horizontalAlignment;
             comboRewardText.verticalAlignment = healthText.verticalAlignment;
@@ -2972,9 +3180,20 @@ public class HUD : MonoBehaviour
     {
         if (topLeftPlate == null)
         {
-            topLeftPlate = CreateImage("Top Left Plate", readoutLayer, new Color(0.02f, 0.03f, 0.05f, 0.5f));
+            topLeftPlate = CreateImage("Top Left Plate", readoutLayer, HudStyle.Plate);
+            HudStyle.AccentLine(topLeftPlate.rectTransform, HudStyle.Accent, 2f);
+            HudStyle.CornerTicks(topLeftPlate.rectTransform, new Color(HudStyle.Accent.r, HudStyle.Accent.g, HudStyle.Accent.b, 0.7f));
             topLeftPlate.raycastTarget = false;
-            topLeftPlate.rectTransform.SetAsFirstSibling(); // behind every readout
+            // BEHIND the health bar and its label (they live in the HUD's own
+            // layer, under the readout layer): on top, it dimmed them.
+            Transform healthParent = healthBar.transform.parent;
+            topLeftPlate.rectTransform.SetParent(healthParent, false);
+            int below = healthBar.transform.GetSiblingIndex();
+            if (HealthLabel != null && HealthLabel.parent == healthParent)
+            {
+                below = Mathf.Min(below, HealthLabel.GetSiblingIndex());
+            }
+            topLeftPlate.rectTransform.SetSiblingIndex(below);
         }
         bool show = healthBar.gameObject.activeInHierarchy;
         if (topLeftPlate.gameObject.activeSelf != show)
@@ -3005,8 +3224,14 @@ public class HUD : MonoBehaviour
         RectTransform rect = topLeftPlate.rectTransform;
         rect.anchorMin = rect.anchorMax = Centre;
         rect.pivot = new Vector2(0f, 0f);
-        rect.anchoredPosition = new Vector2(left - 16f, bottom - 8f);
-        rect.sizeDelta = new Vector2(barTopRight.x + 16f - (left - 16f), barTopRight.y + 14f - (bottom - 8f));
+        // Measured in the readout layer, placed in the plate's own parent.
+        Vector3 worldMin = readoutLayer.TransformPoint((Vector3)(new Vector2(left - 16f, bottom - 8f) + readoutLayer.rect.center));
+        Vector3 worldMax = readoutLayer.TransformPoint((Vector3)(new Vector2(barTopRight.x + 16f, barTopRight.y + 14f) + readoutLayer.rect.center));
+        RectTransform holder = (RectTransform)rect.parent;
+        Vector2 min = (Vector2)holder.InverseTransformPoint(worldMin) - holder.rect.center;
+        Vector2 max = (Vector2)holder.InverseTransformPoint(worldMax) - holder.rect.center;
+        rect.anchoredPosition = min;
+        rect.sizeDelta = max - min;
     }
 
     private const float EnergyRowGap = 14f;     // between the health bar and the ENERGY row
@@ -3033,12 +3258,12 @@ public class HUD : MonoBehaviour
     //  ENERGY 12 [=======-------]
     private void BuildComboReward()
     {
-        comboRewardText = CreateText(readoutLayer, "Energy Label", "Energy", 32f, Vector2.zero);
+        comboRewardText = CreateText(readoutLayer, "Energy Label", "ENERGY", 32f, Vector2.zero);
         comboRewardText.alignment = TextAlignmentOptions.Right;
         comboRewardText.textWrappingMode = TextWrappingModes.NoWrap;
         comboRewardText.color = Color.white;
 
-        Image bar = CreateImage("EnergyBar", readoutLayer, new Color(0.2f, 0.21f, 0.24f, 0.9f));
+        Image bar = CreateImage("EnergyBar", readoutLayer, HudStyle.BarBack);
         comboRewardBar = bar.rectTransform;
         PlaceRect(comboRewardBar, Centre, LeftMiddle, Vector2.zero, ComboBarSize);
 
@@ -3059,6 +3284,14 @@ public class HUD : MonoBehaviour
         energyNumber.fontStyle = FontStyles.Bold;
         energyNumber.color = Color.white;
         energyNumber.fontSharedMaterial = OutlineMaterial(energyNumber);
+        HudStyle.UseDisplayFont(energyNumber);
+        // Cells, one per energy point, and a brighter mark at each skill's cost.
+        HudStyle.Segments(comboRewardBar, GameManager.MaxSkillEnergy, new Color(0.02f, 0.035f, 0.06f, 0.55f));
+        foreach (int cost in new[] { Powers.LureCost, Powers.FreezeCost, Powers.RocketCost })
+        {
+            HudStyle.Notch(comboRewardBar, cost / (float)GameManager.MaxSkillEnergy, new Color(1f, 1f, 1f, 0.75f), 2f, 3f);
+        }
+        energyNumber.transform.SetAsLastSibling(); // the number over the cells
     }
 
     private TMP_Text energyNumber; // the energy, inside the ENERGY bar

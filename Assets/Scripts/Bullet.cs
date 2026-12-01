@@ -12,7 +12,8 @@
 //
 // If the target is already gone when the bullet gets there (caught in another
 // blast, or it reached the player), the bullet simply disappears.
-// A bullet is a small flat-coloured sphere with a short trail.
+// What a shot looks like (an energy bolt in the colour of the power that is
+// on, or the RPG rocket, and its impact) is built by ShotFx.
 // ---------------------------------------------------------------------------
 using UnityEngine;
 
@@ -57,6 +58,8 @@ public class Bullet : MonoBehaviour
     private Vector3 lastAim;     // where the target was last seen (a rocket still flies there if it dies)
     private Vector3 flyDirection;
     private float age;
+    private ShotFx.Look look;   // how it looks (and how its impact looks)
+    private Transform flame;    // a rocket's tail flame (flickers), or null
 
     // Fires a bullet from just below the camera at the target. finalShot = the last letter of the word.
     // rocket = the RPG (only for a final shot): it explodes where it hits.
@@ -75,21 +78,20 @@ public class Bullet : MonoBehaviour
         {
             CameraDirector.Kick(finalShot ? 1f : 0.3f); // a small kick of the view
         }
-        float size = rocket ? RocketSize : (finalShot ? FinalSize : Size);
-        Color color = rocket ? RocketColor : BulletColor;
-
-        // Shapes.Block with no parent: a sphere without a collider (it hits by distance).
-        GameObject bulletObject = Shapes.Block(PrimitiveType.Sphere, rocket ? "Rocket" : "Bullet", null, start,
-            Vector3.one * size, Palette.Unlit(color));
-
-        TrailRenderer trail = bulletObject.AddComponent<TrailRenderer>();
-        trail.time = rocket ? RocketTrailSeconds : TrailSeconds;
-        trail.startWidth = size;
-        trail.endWidth = 0f;
-        trail.sharedMaterial = Palette.Unlit(color);
-        trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        // What it looks like (ShotFx): an energy bolt in the colour of the power
+        // on (none / FRENZY / FREEZE), or the RPG rocket. It faces where it flies.
+        ShotFx.Look look = ShotFx.Pick(rocket);
+        GameObject bulletObject = new GameObject(rocket ? "Rocket" : "Bullet");
+        bulletObject.transform.position = start;
+        if ((aim - start).sqrMagnitude > 0.0001f)
+        {
+            bulletObject.transform.rotation = Quaternion.LookRotation(aim - start);
+        }
+        Transform flame = ShotFx.Build(bulletObject, look, finalShot);
 
         Bullet bullet = bulletObject.AddComponent<Bullet>();
+        bullet.look = look;
+        bullet.flame = flame;
         bullet.target = target;
         bullet.finalShot = finalShot;
         bullet.rocket = rocket;
@@ -134,6 +136,11 @@ public class Bullet : MonoBehaviour
         }
         flyDirection = (aim - transform.position).normalized;
         transform.position = Vector3.MoveTowards(transform.position, aim, step);
+        if (flyDirection.sqrMagnitude > 0.0001f)
+        {
+            transform.rotation = Quaternion.LookRotation(flyDirection); // nose first
+        }
+        ShotFx.Flicker(flame);
     }
 
     // The RPG rocket's blast: kills zombies, sets off barrels and hurts the boss
@@ -151,6 +158,7 @@ public class Bullet : MonoBehaviour
 
     private void Hit()
     {
+        ShotFx.Impact(transform.position, look, finalShot);
         // Only count the hit while the game is on (not after the player died).
         if (GameManager.Instance.State == GameState.Playing)
         {

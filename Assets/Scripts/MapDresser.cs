@@ -287,6 +287,7 @@ public static class MapDresser
     {
         Material trunk = Palette.Lit(Trunk);
         Material frond = Palette.Lit(Frond);
+        List<Vector3> route = PlayerRoute();
         foreach (Transform part in map.GetComponentsInChildren<Transform>())
         {
             Vector3 size = part.lossyScale;
@@ -298,9 +299,73 @@ public static class MapDresser
             {
                 float sx = corner % 2 == 0 ? -1f : 1f, sz = corner < 2 ? -1f : 1f;
                 Vector3 at = part.position + part.rotation * new Vector3(sx * (size.x * 0.5f - 1.2f), 0f, sz * (size.z * 0.5f - 1.2f));
+                if (NearRoute(route, at, RouteClearance))
+                {
+                    continue; // never a trunk in the player's way
+                }
                 Palm(parent, at, 8.5f + corner * 0.9f, trunk, frond);
             }
         }
+    }
+
+    // ---- The player's way ----
+    // Decorations are never placed where the player rides: the route as it is
+    // really ridden (Level's runs, corners rounded like RailMover does).
+    private const float RouteClearance = 2f; // metres from the route to a trunk
+
+    private static List<Vector3> PlayerRoute()
+    {
+        List<Vector3> path = new List<Vector3>();
+        Level level = Object.FindFirstObjectByType<Level>();
+        RailMover rail = Object.FindFirstObjectByType<RailMover>();
+        if (level == null || level.Encounters == null)
+        {
+            return path;
+        }
+        float radius = rail != null ? rail.CornerRadius : 0f;
+        Vector3 from = Flat(level.StartPosition);
+        foreach (Encounter encounter in level.Encounters)
+        {
+            List<Vector3> corners = new List<Vector3> { from };
+            foreach (Vector3 point in encounter.Route)
+            {
+                Vector3 p = Flat(point);
+                if (Vector3.Distance(corners[corners.Count - 1], p) >= 0.05f)
+                {
+                    corners.Add(p);
+                }
+            }
+            path.AddRange(radius > 0f ? RailMover.RoundCorners(corners, radius) : corners);
+            path.Add(new Vector3(float.NaN, 0f, 0f)); // a break between runs
+            from = corners[corners.Count - 1];
+        }
+        return path;
+    }
+
+    private static bool NearRoute(List<Vector3> path, Vector3 point, float clearance)
+    {
+        point = Flat(point);
+        for (int i = 0; i + 1 < path.Count; i++)
+        {
+            Vector3 a = path[i], b = path[i + 1];
+            if (float.IsNaN(a.x) || float.IsNaN(b.x))
+            {
+                continue;
+            }
+            Vector3 ab = b - a;
+            float t = Mathf.Clamp01(Vector3.Dot(point - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
+            if (Vector3.Distance(point, a + ab * t) < clearance)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Vector3 Flat(Vector3 p)
+    {
+        p.y = 0f;
+        return p;
     }
 
     private static void Palm(Transform parent, Vector3 foot, float height, Material trunk, Material frond)

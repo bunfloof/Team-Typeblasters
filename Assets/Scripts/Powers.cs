@@ -83,6 +83,14 @@ public class Powers : MonoBehaviour
         get { return freezeTimeLeft > 0f; }
     }
 
+    // For the timer bars on screen (PowerScreenEffect): seconds left and the
+    // whole length of the freeze / frenzy now on (0 when none is on).
+    public static float FreezeTimeLeft { get { return freezeTimeLeft; } }
+    public static float FreezeDuration { get { return freezeDuration; } }
+    public static float FrenzyTimeLeft { get { return frenzyTimeLeft; } }
+    public static float FrenzyDuration { get { return frenzyDuration; } }
+    private static float freezeDuration = 1f;
+
     // The shield. Static like the freeze (reset in Awake).
     private static float shieldTimeLeft;
     private static float shieldSlow = 1f;
@@ -882,6 +890,7 @@ public class Powers : MonoBehaviour
         hud.PulsePower(PowerKind.Freeze);
         freezeTimeLeft = EasyTutorial.Active != null && !EasyTutorial.Active.IsFinalWave && !EasyTutorial.Active.IsDemonstrating ? 15f
             : GuidedIntro.Running ? freezeSeconds * 2f : freezeSeconds; // first time (guided wave 1): time to shoot them
+        freezeDuration = freezeTimeLeft;
 
         AnalyticsEvent e = PowerEvent("use", "freeze");
         e.Add("energy_before",before); e.Add("energy_spent",free ? 0 : FreezeCost); e.Add("energy_after",GameManager.Instance.SkillEnergy);
